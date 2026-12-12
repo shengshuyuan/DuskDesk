@@ -1,2 +1,38 @@
-# DuskDesk
-基于ESP32-P4 v3.2（P4X）桌面设备，分辨率为1280*452
+# DuskDesk · 暮蓝远山
+
+DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5 AIBox。1280 × 452 的横屏主页显示时间、农历和天气，也可以一键打开番茄钟、淡水鱼缸和 Mac 应用。
+
+![DuskDesk 主页的 LVGL 模拟器截图](docs/screenshots/desktop.png)
+
+*主页为 LVGL 模拟器截图，时间、天气和电量为演示数据。*
+
+## 可以做什么
+
+| 功能 | 使用方式 |
+| --- | --- |
+| 时钟与农历 | 主页显示北京时间。联网后自动校时，点日期进入农历日历。 |
+| 动态天气 | 在设置中选择城市，查看当前天气和逐小时预报。断网时可查看最近的同城缓存。 |
+| 番茄钟 | 在专注和休息之间切换，可以暂停、继续或结束计时。 |
+| 淡水鱼缸 | 点主页入口打开，也可在静置后进入。支持选鱼、投喂和切换水声。 |
+| Mac 应用启动 | 通过 USB 配对，之后可在同一局域网从小屏启动已配置的 Mac 应用。 |
+| 设备设置 | 在小屏上连接 Wi-Fi，设置天气城市、息屏时间和声音。 |
+
+<details>
+<summary>查看天气和鱼缸设计样稿</summary>
+
+![动态天气设计样稿](docs/screenshots/weather-preview.png)
+![淡水鱼缸设计样稿](docs/screenshots/aquarium-preview.png)
+
+</details>
+
+## 硬件和发布状态
+
+目标板为 `sila-p4c5-6.2in`，使用 ESP32-P4X（P4 芯片 v3.x）、ESP32-C5（ESP-Hosted Wi-Fi）、AXS15260D 触控屏和 ES8389 音频。面板物理分辨率为 452 × 1280，界面旋转后按 1280 × 452 绘制。固件使用 [ESP-IDF 6.1](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32p4/get-started/index.html) 和 LVGL 9.5。
+
+当前 GitHub 仓库提供项目介绍、界面预览和 [Mac 快捷操作接收端](mac-shortcuts/README.md)。完整固件仍在准备公开发布。首个固件版本需要确认板级上游分支的分发许可，替换受限的内嵌字库，并通过独立构建和真机验收。届时可在 [Releases](https://github.com/shengshuyuan/DuskDesk/releases) 下载对应版本。
+
+## 版本维护
+
+以 `v0.1.0` 为首个计划公开的固件版本。兼容修复增加补丁号，新增功能增加次版本号，涉及分区、板型支持或配对协议的不兼容变更时，在发布说明中写明迁移和回退方法。已发布标签对应固定提交。发布记录见 [CHANGELOG.md](CHANGELOG.md)，构建和验收要求见 [发布流程](docs/releasing.md)。
+
+固件基于 [ESP32-P4/C5 AIBox](https://gitee.com/Ergou-/esp32-p4xc5-aibox) 的 6.2 寸桌面分支开发，并沿用 [小智 ESP32](https://github.com/78/xiaozhi-esp32) 的部分组件。仓库的 [LICENSE](LICENSE) 适用于本仓库发布的原创代码。
