@@ -1,5 +1,5 @@
 // -*- coding: utf-8 -*-
-// [INPUT]: dusk_aquarium 状态服务、dusk_aquarium_sound 水声、dusk_lunar 农历、原版 JPEG、圣诞 BGR888 与精灵表。
+// [INPUT]: dusk_aquarium 状态服务、dusk_aquarium_sound 水声、dusk_lunar 农历、原版 JPEG、圣诞 BGR888 与精灵表、独立计时的美人鱼转头和鱼群景深。
 // [OUTPUT]: 1280x452 互动淡水鱼缸场景，含换肤、昼夜切换、按分钟更新的悬浮时钟与分层投喂。
 // [POS]: 桌面与静置共用的鱼缸主场景，由 dusk_idle.c 挂载到 lv_layer_top()。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -96,6 +96,7 @@ typedef struct {
     float last_turn;
     float phase;
     float burst_phase;
+    float depth_phase;
     float next_turn;
     float pause_until;
     int32_t last_x, last_y;
@@ -136,6 +137,17 @@ typedef struct {
 } pellet_t;
 
 typedef struct {
+    lv_obj_t *body, *heart[2];
+    lv_image_dsc_t image;
+    float x, lane, phase, turn, wait;
+    float bx[2], by[2], life[2];
+    int frame, head;
+    unsigned pass;
+    bool left, greet;
+} mermaid_t;
+
+typedef struct {
+    mermaid_t mermaid;
     lv_obj_t *root;
     lv_obj_t *bg_img;
     dusk_aquarium_close_cb_t close_cb;
@@ -244,6 +256,7 @@ static void emit_breath_bubble(aq_scene_t *s, float x, float y) {
 
 #include "dusk_aquarium_baker.inc"
 #include "dusk_aquarium_motion.inc"
+#include "dusk_mermaid.inc"
 
 static void apply_lighting_theme(aq_scene_t *s, bool daytime) {
     s->daytime = daytime;
@@ -256,6 +269,7 @@ static void apply_lighting_theme(aq_scene_t *s, bool daytime) {
         lv_obj_set_style_bg_opa(s->bg_img, LV_OPA_COVER, 0);
     }
 
+    apply_creature_night_tint(s->mermaid.body, !daytime);
     for (int i = 0; i < s->fish_count; ++i) apply_creature_night_tint(s->fish[i].img, !daytime);
     for (int i = 0; i < AQ_MATES; ++i) apply_creature_night_tint(s->mates[i].img, !daytime);
     const int night = daytime ? 0 : 1;
@@ -450,6 +464,7 @@ static void tick_cb(lv_timer_t *timer) {
         refresh_clock_and_lighting(s, false);
     }
     step_bubbles(s, dt);
+    mer_step(s, dt);
     if (s->pellets_active) step_pellets(s, dt);
     const bool feeding = s->pellets_active && has_active_food(s);
     step_mates(s, dt, feeding);
@@ -585,6 +600,7 @@ static void on_scene_delete_cb(lv_event_t *e) {
     if (disp) lv_display_remove_event_cb_with_user_data(disp, on_disp_render_cb, s);
 #endif
     if (s->timer) lv_timer_delete(s->timer);
+    free((void *)s->mermaid.image.data);
     free(s);
 }
 
@@ -719,7 +735,7 @@ lv_obj_t *dusk_aquarium_scene_create(lv_obj_t *parent, dusk_aquarium_close_cb_t 
     lv_obj_add_event_cb(s->root, on_scene_delete_cb, LV_EVENT_DELETE, s);
     lv_obj_add_event_cb(s->root, on_water_tap_cb, LV_EVENT_CLICKED, s);
 
-    // 层级顺序（底 → 顶）：水景底图 → 无遮罩时钟 → 气泡 → 常驻缸友（含巴西龟）→ 鱼食 → 鱼群 → 按钮与抽屉。
+    // 层级顺序（底 → 顶）：水景底图 → 无遮罩时钟 → 气泡 → 常驻缸友（含巴西龟）→ 鱼食 → 鱼群 → 美人鱼 → 按钮与抽屉。
     s->bg_img = lv_image_create(s->root);
     lv_obj_set_pos(s->bg_img, 0, 0);
     lv_obj_set_size(s->bg_img, AQ_W, AQ_H);
@@ -729,6 +745,7 @@ lv_obj_t *dusk_aquarium_scene_create(lv_obj_t *parent, dusk_aquarium_close_cb_t 
     init_bubbles(s);
     init_mates(s);
     init_pellets(s);
+    mer_init(s);
 
     s->btn_back = make_pill_btn(s->root, 22, 18, 114, 49, 22, "< 返回", on_back_cb, s, NULL);
     s->btn_skin = make_pill_btn(s->root, 895, 18, 100, 49, 22, "换肤", on_skin_cb, s, NULL);

@@ -1,4 +1,4 @@
-# DuskDesk v0.2.0 使用手册
+# DuskDesk v0.3.0 使用手册
 
 **已经看到桌面？** 直接从[首次设置](#setup)开始，无需连接电脑或重复烧录。
 
@@ -11,9 +11,9 @@
 
 1. 准备一根支持数据传输的 USB 线，连接板上的 **P4 下载口**。关闭串口监视器和 Mac 快捷操作接收端。
 2. 安装 [Python 3](https://www.python.org/downloads/)，建议使用 3.12。Windows 安装时保留 Python 启动器。
-3. 在 [v0.2.0 发布页](https://github.com/shengshuyuan/DuskDesk/releases/tag/v0.2.0) 的 Assets 下载 [DuskDesk-6.2in-v0.2.0.zip](https://github.com/shengshuyuan/DuskDesk/releases/download/v0.2.0/DuskDesk-6.2in-v0.2.0.zip) 和同名的 [.sha256 文件](https://github.com/shengshuyuan/DuskDesk/releases/download/v0.2.0/DuskDesk-6.2in-v0.2.0.zip.sha256)。Source code 是源码，无法直接烧录。
+3. 在 [v0.3.0 发布页](https://github.com/shengshuyuan/DuskDesk/releases/tag/v0.3.0) 的 Assets 下载 [DuskDesk-6.2in-v0.3.0.zip](https://github.com/shengshuyuan/DuskDesk/releases/download/v0.3.0/DuskDesk-6.2in-v0.3.0.zip) 和同名的 [.sha256 文件](https://github.com/shengshuyuan/DuskDesk/releases/download/v0.3.0/DuskDesk-6.2in-v0.3.0.zip.sha256)。Source code 是源码，无法直接烧录。
 4. 在下载目录打开终端。macOS 可在 Finder 中右键文件夹，选择「新建位于文件夹位置的终端窗口」。Windows 可在文件夹地址栏输入 `powershell` 并回车。
-5. macOS 运行 `shasum -a 256 -c DuskDesk-6.2in-v0.2.0.zip.sha256`，应显示 OK。Windows 运行 `Get-FileHash .\DuskDesk-6.2in-v0.2.0.zip`，将 Hash 与 .sha256 文本中的 64 位值比对，忽略大小写。校验不符时重新下载。
+5. macOS 运行 `shasum -a 256 -c DuskDesk-6.2in-v0.3.0.zip.sha256`，应显示 OK。Windows 运行 `Get-FileHash .\DuskDesk-6.2in-v0.3.0.zip`，将 Hash 与 .sha256 文本中的 64 位值比对，忽略大小写。校验不符时重新下载。
 6. 解压 ZIP，在能看到 `INSTALL.txt` 和 `flash-args.txt` 的文件夹里重新打开终端。以下两组步骤只选自己的系统。
 
 **首次烧录会改变分区布局。先备份，再写入。** 备份文件包含设备私有数据，请单独保管。已有同名备份时先改名保存。备份失败、芯片型号不符或设备启用 Flash 加密时，请停止写入。
@@ -98,6 +98,10 @@ $port = "COM5"
 
 ![圣诞水景互动模式，左上是返回，右上依次为换肤、选鱼、水声](screenshots/christmas-day.png)
 
+**看美人鱼**　打开清溪或圣诞水景，等她游进画面。第一次游过时，她会回头吐出两颗心形泡泡。之后每三趟回头一次。她在画外停留约 12–24 秒，再折返。不需要点击屏幕或投喂，也不会占用 8 条鱼的名额。
+
+![清溪水景中的美人鱼和两颗心形泡泡](screenshots/mermaid.png)
+
 **先看有没有顶栏。** 静置时轻点一下再松手，只会唤醒。看到顶栏后，点水面就会消耗一份鱼食。
 
 - **换肤**　点右上角「换肤」，在圣诞和清溪之间切换。首次默认圣诞。重启保留选择，换肤保留鱼群、成长、余粮和水声设置。
@@ -107,14 +111,14 @@ $port = "COM5"
 
 ![圣诞水景夜间静置模式，时钟和操作按钮隐藏](screenshots/christmas-night.png)
 
-*两张鱼缸图均为 LVGL 模拟器截图。每天 06:00 切换白天，19:00 切换夜景。静置隐藏时钟和按钮，白天也能静置，夜间也能互动。*
+*鱼缸图均为 LVGL 模拟器截图。每天 06:00 切换白天，19:00 切换夜景。静置隐藏时钟和按钮，白天也能静置，夜间也能互动。*
 
 <a id="mac"></a>
 ## 5. 连接 Mac（可选）
 
 只用鱼缸、天气、日历和番茄钟时可跳过。建议先用 USB 测试「备忘录」，再设置无线。
 
-1. 在 Mac 下载 [v0.2.0 源码 ZIP](https://github.com/shengshuyuan/DuskDesk/archive/refs/tags/v0.2.0.zip)，解压后在包含 `mac-shortcuts` 文件夹的目录打开终端。接收端需要 Python 3.10 或更高版本。
+1. 在 Mac 下载 [v0.3.0 源码 ZIP](https://github.com/shengshuyuan/DuskDesk/archive/refs/tags/v0.3.0.zip)，解压后在包含 `mac-shortcuts` 文件夹的目录打开终端。接收端需要 Python 3.10 或更高版本。
 2. 用 USB 连接设备，在小屏打开「Mac电脑APP启动」。关闭其他串口工具。首次运行以下命令，已有配置会保留。
 
 ```sh
@@ -143,11 +147,11 @@ PORT=/dev/cu.usbmodemXXXX
 <a id="upgrade"></a>
 ## 6. 升级与回退
 
-已使用原版 v0.1.0，且同板型、分区和资源都未改动、启动地址为 `0x20000` 时，可只更新应用。先按第 1 节备份，跳过完整烧录。在 v0.2.0 解压目录使用前面设置的解释器和端口。
+已使用原版 v0.1.0 或 v0.2.0，且同板型、分区和资源都未改动、启动地址为 `0x20000` 时，可只更新应用。先按第 1 节备份，跳过完整烧录。在 v0.3.0 解压目录使用前面设置的解释器和端口。
 
 - macOS 用第 1 节的写入命令，把 `write-flash "@flash-args.txt"` 替换成 `write-flash 0x20000 duskdesk-app.bin`。
 - Windows PowerShell 同样只替换这段，保留前面的解释器和串口参数。
-- 回退到 [v0.1.0](https://github.com/shengshuyuan/DuskDesk/releases/tag/v0.1.0) 时，使用旧包中的应用文件。可将旧包的 `duskdesk-app.bin` 复制到当前目录并另存为 `v0.1.0-app.bin`，再把命令末尾的文件名改为 `v0.1.0-app.bin`。
+- 回退到 [v0.2.0](https://github.com/shengshuyuan/DuskDesk/releases/tag/v0.2.0) 时，使用旧包中的应用文件。可将旧包的 `duskdesk-app.bin` 复制到当前目录并另存为 `v0.2.0-app.bin`，再把命令末尾的文件名改为 `v0.2.0-app.bin`。
 
 无法确认分区时不要单写应用。回退应用只恢复程序，无法恢复出厂数据。
 

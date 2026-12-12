@@ -1,7 +1,7 @@
 // -*- coding: utf-8 -*-
 // [INPUT]: s_aqua_fish_dsc[7]、s_aqua_mate_dsc[4] 原始 32 位精灵与原版 JPEG、圣诞 BGR888 和水景偏好。
 // [OUTPUT]: PSRAM 1:1 动物与气泡图集，以及两套水景共用的昼夜 RGB888 缓冲。
-// [POS]: 消除运行时旋转/缩放/圆角遮罩开销，实现高帧率原生 1:1 渲染。
+// [POS]: 预生成摆尾和转向帧。运动层对圆身成鱼另加透视缩放。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 enum {

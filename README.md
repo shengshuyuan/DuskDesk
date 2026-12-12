@@ -2,7 +2,7 @@
 
 **[图文使用手册](docs/user-guide.md)** · [首次安装](docs/user-guide.md#install) · [联网设置](docs/user-guide.md#setup) · [养鱼与换肤](docs/user-guide.md#tank) · [常见问题](docs/user-guide.md#faq)
 
-[下载 DuskDesk v0.2.0 安装包](https://github.com/shengshuyuan/DuskDesk/releases/download/v0.2.0/DuskDesk-6.2in-v0.2.0.zip)
+[下载 DuskDesk v0.3.0 安装包](https://github.com/shengshuyuan/DuskDesk/releases/download/v0.3.0/DuskDesk-6.2in-v0.3.0.zip)
 
 DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5 AIBox。1280 × 452 的横屏主页显示时间、农历和天气，也可以一键打开番茄钟、淡水鱼缸和 Mac 应用。
 
@@ -23,6 +23,10 @@ DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5
 
 ## 鱼缸预览
 
+![美人鱼在清溪中转头吐出两颗心形泡泡，LVGL 模拟器截图](docs/screenshots/mermaid.png)
+
+美人鱼会从画面一侧游入，偶尔转向你，吐出两颗心形泡泡。她游出画面后，会在 12–24 秒后掉头游回来。两套水景都能看到她，不占养鱼名额，也不用喂食。
+
 ![圣诞水景的白天互动模式](docs/screenshots/christmas-day.png)
 
 首次使用默认显示圣诞水景。轻点静置屏幕唤醒，再点右上角「换肤」切回清溪。换肤保留鱼群、成长进度、余粮和水声设置。
@@ -32,10 +36,11 @@ DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5
 *LVGL 模拟器截图。点亮操作时显示时钟和日期，静置观赏时隐藏。*
 
 <details>
-<summary>查看原版清溪水景和天气设计样稿</summary>
+<summary>查看美人鱼夜景、清溪水景和天气设计样稿</summary>
 
 ![清溪白天模式](docs/screenshots/aquarium-preview.png)
 ![淡水鱼缸夜间模式，显示时间 21:30、星期和农历](docs/screenshots/aquarium-night.png)
+![美人鱼在圣诞夜景中回眸](docs/screenshots/mermaid-night.png)
 ![动态天气设计样稿](docs/screenshots/weather-preview.png)
 
 </details>
@@ -52,6 +57,6 @@ DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5
 
 ## 版本维护
 
-当前公开设备端安装包为 [v0.2.0](https://github.com/shengshuyuan/DuskDesk/releases/tag/v0.2.0)。兼容修复增加补丁号，新增功能增加次版本号，涉及分区、板型支持或配对协议的不兼容变更时，在发布说明中写明迁移和回退方法。已发布标签对应固定提交。发布记录见 [CHANGELOG.md](CHANGELOG.md)，构建和验收要求见 [发布流程](docs/releasing.md)。
+当前公开设备端安装包为 [v0.3.0](https://github.com/shengshuyuan/DuskDesk/releases/tag/v0.3.0)。兼容修复增加补丁号，新增功能增加次版本号，涉及分区、板型支持或配对协议的不兼容变更时，在发布说明中写明迁移和回退方法。已发布标签对应固定提交。发布记录见 [CHANGELOG.md](CHANGELOG.md)，构建和验收要求见 [发布流程](docs/releasing.md)。
 
 固件基于 [ESP32-P4/C5 AIBox](https://gitee.com/Ergou-/esp32-p4xc5-aibox) 的 6.2 寸桌面分支开发，并沿用 [小智 ESP32](https://github.com/78/xiaozhi-esp32) 的部分组件。仓库的 [LICENSE](LICENSE) 适用于本仓库发布的原创代码。

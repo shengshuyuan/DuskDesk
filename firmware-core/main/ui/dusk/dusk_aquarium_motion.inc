@@ -1,7 +1,7 @@
 // -*- coding: utf-8 -*-
 // [INPUT]: aq_scene_t 场景状态、PSRAM 预烘焙多帧图集与单帧步长 dt。
-// [OUTPUT]: 鱼群和缸友的拟真运动。无饲料时跳过粒子扫描。每次投放 32 粒，给两只蟹和田螺各留两粒沉底。
-// [POS]: 由 dusk_aquarium_scene.c 包含的拟真动物实体与运动学模块，鱼与乌龟层级位于时钟之上。
+// [OUTPUT]: 按游程变化的成鱼透视与缸友运动。无饲料时跳过粒子扫描。每次投放 32 粒，给两只蟹和田螺各留两粒沉底。
+// [POS]: 由 dusk_aquarium_scene.c 包含的拟真动物实体与运动学模块，鱼与乌龟层级位于时钟之上、美人鱼下方。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 // 7 种淡水鱼的日常巡航参数（有快有慢：甩尾短冲 + 水阻慢滑；喂食时迅速提速）。
@@ -53,6 +53,41 @@ static bool has_active_food(const aq_scene_t *s) {
     return false;
 }
 
+// 以近处为基准。圆身成鱼游到远处时，视距再增加约 6%。
+static int fish_scale(const fish_actor_t *f, float depth) {
+    if (!f->adult) return LV_SCALE_NONE;
+    static const float near_scale[DUSK_AQUARIUM_KINDS] = {
+        0.94f, 0.97f, 0.97f, 0.97f, 0.97f, 0, 0
+    };
+    float base = near_scale[f->kind];
+    return base ? (int)lroundf(LV_SCALE_NONE * base / (1 + .064f * depth)) : LV_SCALE_NONE;
+}
+
+static void sync_fish_depth(aq_scene_t *s) {
+    // 只改变绘制顺序。保持存档、投喂目标和鱼群数组的顺序。
+    fish_actor_t *order[DUSK_AQUARIUM_CAPACITY];
+    float depths[DUSK_AQUARIUM_CAPACITY];
+    for (int i = 0; i < s->fish_count; i++) {
+        fish_actor_t *f = &s->fish[i];
+        float depth = .5f - .5f * cosf(f->depth_phase);
+        lv_image_set_scale(f->img, fish_scale(f, depth));
+        int j = i;
+        while (j > 0 && depths[j-1] < depth) {
+            depths[j] = depths[j-1];
+            order[j] = order[j-1];
+            j--;
+        }
+        depths[j] = depth;
+        order[j] = f;
+    }
+    lv_obj_t *above = s->mermaid.body ? s->mermaid.body : s->btn_back;
+    int first = lv_obj_get_index(above) - s->fish_count;
+    for (int i = 0; i < s->fish_count; i++) {
+        if (lv_obj_get_index(order[i]->img) != first+i)
+            lv_obj_move_to_index(order[i]->img, first+i);
+    }
+}
+
 static void init_fish_actor(aq_scene_t *s, int idx, const dusk_aquarium_fish_t *data, bool fresh_spawn) {
     static const float init_x[DUSK_AQUARIUM_CAPACITY] = {410, 810, 560, 955, 490, 870, 350, 710};
     static const float init_y[DUSK_AQUARIUM_CAPACITY] = {188, 250, 128, 166, 265, 138, 134, 218};
@@ -80,6 +115,7 @@ static void init_fish_actor(aq_scene_t *s, int idx, const dusk_aquarium_fish_t *
     f->ty = f->y;
     f->phase = (float)idx * 1.35f;
     f->burst_phase = (float)idx * 1.9f;
+    f->depth_phase = (float)idx * 2.4f;
     f->next_turn = s->age + 2.5f + (float)idx * 0.8f;
     f->pause_until = 0.0f;
     f->last_x = f->last_y = -9999;
@@ -89,7 +125,8 @@ static void init_fish_actor(aq_scene_t *s, int idx, const dusk_aquarium_fish_t *
     place_frame_1to1(f->img, fish_frame_dsc(f->kind, f->adult, f->dir, 0),
                      f->x, f->y, &f->last_x, &f->last_y, &f->last_src);
     // 鱼始终在时钟之上、操作按钮之下，可从时钟前优雅游过。
-    if (s->btn_back) lv_obj_move_to_index(f->img, lv_obj_get_index(s->btn_back));
+    lv_obj_t *above = s->mermaid.body ? s->mermaid.body : s->btn_back;
+    if (above) lv_obj_move_to_index(f->img, lv_obj_get_index(above));
 }
 
 static void sync_fish_from_state(aq_scene_t *s, bool fresh_last) {
@@ -105,6 +142,7 @@ static void sync_fish_from_state(aq_scene_t *s, bool fresh_last) {
         }
     }
     s->fish_count = st->count;
+    sync_fish_depth(s);
 }
 
 static void init_mates(aq_scene_t *s) {
@@ -394,6 +432,8 @@ static void step_fish(aq_scene_t *s, float dt, bool feeding) {
         f->y = aq_clampf(f->y + (f->vy + hover_bob) * dt, 66.0f, 332.0f);
 
         float spd = hypotf(f->vx, f->vy);
+        // 按游动距离推进，静止时不缩放，快速抢食时限制变化速度。
+        f->depth_phase = fmodf(f->depth_phase + dt * fminf(spd, 38.0f) * AQ_TAU / 780, AQ_TAU);
         float hz = fminf(4.4f, prof->tail_hz * (0.55f + spd / 34.0f));
         f->phase = fmodf(f->phase + dt * AQ_TAU * hz, AQ_TAU);
 
@@ -408,6 +448,7 @@ static void step_fish(aq_scene_t *s, float dt, bool feeding) {
         place_frame_1to1(f->img, fish_frame_dsc(f->kind, f->adult, f->dir, frame_idx),
                          f->x, f->y + turn_arc_y, &f->last_x, &f->last_y, &f->last_src);
     }
+    sync_fish_depth(s);
 }
 
 static void step_turtle(aq_scene_t *s, mate_actor_t *m, pellet_t *food, float dt, bool feeding) {
