@@ -1,5 +1,7 @@
 # DuskDesk · 暮蓝远山
 
+**[图文使用手册](docs/user-guide.md)** · [首次安装](docs/user-guide.md#install) · [联网设置](docs/user-guide.md#setup) · [养鱼与换肤](docs/user-guide.md#tank) · [常见问题](docs/user-guide.md#faq)
+
 [下载 DuskDesk v0.2.0 安装包](https://github.com/shengshuyuan/DuskDesk/releases/download/v0.2.0/DuskDesk-6.2in-v0.2.0.zip)
 
 DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5 AIBox。1280 × 452 的横屏主页显示时间、农历和天气，也可以一键打开番茄钟、淡水鱼缸和 Mac 应用。
