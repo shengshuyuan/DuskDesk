@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 // [INPUT]: dusk_weather_fx.h、SD 卡 /sdcard/weather/*.jpg、jpeg_to_image 与 LVGL 9.5。
-// [OUTPUT]: 按场景复用底图，天气可见时驱动 7 套气象动效。
+// [OUTPUT]: 按场景复用底图。仅在粒子透明度变化时更新样式。
 // [POS]: 桌面动态天气卡与全屏天气详情页的底层动效实现。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 #include "dusk_weather_fx.h"
@@ -583,7 +583,8 @@ void dusk_wfx_step(dusk_wfx_t *fx, float dt) {
             } else {
                 const float wave = sinf(fx->age * 1.45f + p->phase);
                 const int opa = (int)wfx_clampf((float)p->base_opa + wave * p->amp, 28.0f, 245.0f);
-                lv_obj_set_style_image_opa(p->img, (lv_opa_t)opa, 0);
+                if (lv_obj_get_style_image_opa(p->img, LV_PART_MAIN) != opa)
+                    lv_obj_set_style_image_opa(p->img, (lv_opa_t)opa, 0);
             }
         } else if (fx->scene == DUSK_WFX_CLOUDY || fx->scene == DUSK_WFX_FOG) {
             p->x += p->vx * dt;
@@ -591,7 +592,8 @@ void dusk_wfx_step(dusk_wfx_t *fx, float dt) {
             lv_obj_set_pos(p->img, (int32_t)p->x, (int32_t)p->y);
             if (p->amp > 0.0f) {
                 const int opa = (int)wfx_clampf((float)p->base_opa + sinf(fx->age * 0.7f + p->phase) * p->amp, 60.0f, 210.0f);
-                lv_obj_set_style_image_opa(p->img, (lv_opa_t)opa, 0);
+                if (lv_obj_get_style_image_opa(p->img, LV_PART_MAIN) != opa)
+                    lv_obj_set_style_image_opa(p->img, (lv_opa_t)opa, 0);
             }
         } else if (fx->scene == DUSK_WFX_RAIN || fx->scene == DUSK_WFX_THUNDER) {
             p->x += p->vx * dt;

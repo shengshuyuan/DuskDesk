@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 // [INPUT]: aq_scene_t 场景状态、PSRAM 预烘焙多帧图集与单帧步长 dt。
-// [OUTPUT]: 鱼群和缸友的拟真运动。每次投放 32 粒，给两只蟹和田螺各留两粒沉底。
+// [OUTPUT]: 鱼群和缸友的拟真运动。无饲料时跳过粒子扫描。每次投放 32 粒，给两只蟹和田螺各留两粒沉底。
 // [POS]: 由 dusk_aquarium_scene.c 包含的拟真动物实体与运动学模块，鱼与乌龟层级位于时钟之上。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -202,6 +202,7 @@ static void init_pellets(aq_scene_t *s) {
 }
 
 static void spawn_pellets(aq_scene_t *s, float tap_x) {
+    s->pellets_active = true;
     const float cx = aq_clampf(tap_x, 220.0f, 1060.0f);
     for (int i = 0; i < AQ_PELLETS; ++i) {
         pellet_t *p = &s->pellets[i];
@@ -276,9 +277,11 @@ static void step_bubbles(aq_scene_t *s, float dt) {
 }
 
 static void step_pellets(aq_scene_t *s, float dt) {
+    s->pellets_active = false;
     for (int i = 0; i < AQ_PELLETS; ++i) {
         pellet_t *p = &s->pellets[i];
         if (!p->active) continue;
+        s->pellets_active = true;
         if (p->delay > 0.0f) {
             p->delay -= dt;
             continue;
@@ -640,7 +643,7 @@ static void step_snail(aq_scene_t *s, mate_actor_t *m, pellet_t *food, float dt)
 static void step_mates(aq_scene_t *s, float dt, bool feeding) {
     for (int i = 0; i < AQ_MATES; ++i) {
         mate_actor_t *m = &s->mates[i];
-        pellet_t *food = i >= AQ_BOTTOM_MATE_FIRST ? bottom_food(s, i) : NULL;
+        pellet_t *food = s->pellets_active && i >= AQ_BOTTOM_MATE_FIRST ? bottom_food(s, i) : NULL;
         if (feeding && !food && m->kind != MATE_SNAIL) {
             food = nearest_pellet(s, m->x, m->y, m->min_y - 110.0f, 410.0f);
         }

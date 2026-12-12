@@ -1,4 +1,4 @@
-// [INPUT]: USB Serial/JTAG、Mac 局域网传输、单调时钟与 App 图标。
+// [INPUT]: 鱼缸遮挡状态、USB Serial/JTAG、Mac 局域网传输、单调时钟与 App 图标。
 // [OUTPUT]: Mac 连接状态、App 图标按钮和对应的动作回执。
 // [POS]: 6.2 寸 Mac电脑APP启动页，统一显示 USB 和 Wi-Fi 状态及回执。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -11,6 +11,7 @@
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
 #include "dusk_mac_lan.h"
+#include "dusk_idle.h"
 #include "dusk_theme.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -36,7 +37,7 @@ static char s_line[96];
 static size_t s_length;
 typedef enum { MAC_OFFLINE, MAC_USB, MAC_WIFI } mac_link_t;
 static mac_link_t s_link_mode, s_action_link;
-static bool s_discard, s_pending, s_probe_pending, s_usb_ready;
+static bool s_discard, s_pending, s_probe_pending, s_usb_ready, s_suspended;
 static uint32_t s_probe, s_request;
 static const mac_action_t *s_requested_action;
 static int64_t s_next_probe, s_last_reply, s_deadline;
@@ -114,6 +115,19 @@ static void poll_usb(lv_timer_t *timer) {
             else s_discard = true;
         }
     }
+    // 继续接收配对和在途回执，遮挡时停止主动探测。
+    if (!s_pending && dusk_idle_is_active()) {
+        if (!s_suspended) {
+            s_suspended = true;
+            dusk_mac_lan_close();
+            s_probe_pending = false;
+            s_next_probe = 0;
+            s_last_reply = -3000;
+            show_connection(MAC_OFFLINE);
+        }
+        return;
+    }
+    s_suspended = false;
     const bool usb = s_usb_ready && usb_serial_jtag_is_connected();
     const bool usb_pending = s_pending && s_action_link == MAC_USB;
     char result[16];
@@ -213,7 +227,7 @@ void dusk_mac_page_open(lv_obj_t *parent) {
     s_length = 0;
     s_next_probe = 0;
     s_last_reply = -3000;
-    s_discard = s_pending = s_probe_pending = false;
+    s_discard = s_pending = s_probe_pending = s_suspended = false;
     s_link_mode = MAC_OFFLINE;
     show_connection(MAC_OFFLINE);
     dusk_mac_lan_open();

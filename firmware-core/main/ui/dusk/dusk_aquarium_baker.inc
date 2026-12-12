@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
-// [INPUT]: s_aqua_fish_dsc[7]、s_aqua_mate_dsc[4] 原始 32 位精灵与解码后的水景底图。
-// [OUTPUT]: PSRAM 1:1 动物与气泡图集，以及按需生成的昼夜 RGB888 底图。
+// [INPUT]: s_aqua_fish_dsc[7]、s_aqua_mate_dsc[4] 原始 32 位精灵与原版 JPEG、圣诞 BGR888 和水景偏好。
+// [OUTPUT]: PSRAM 1:1 动物与气泡图集，以及两套水景共用的昼夜 RGB888 缓冲。
 // [POS]: 消除运行时旋转/缩放/圆角遮罩开销，实现高帧率原生 1:1 渲染。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 
@@ -33,6 +33,8 @@ typedef struct {
     aq_baked_frame_t shrimp[2][AQ_SHRIMP_FRAMES];
     aq_baked_frame_t snail[2][AQ_SNAIL_FRAMES];
     aq_baked_frame_t bubble[2][2];                     // [0=day, 1=night][0=7px, 1=9px]
+    bool christmas;
+    bool night_ready;
     uint8_t *bg_day_buf;
     lv_image_dsc_t bg_day_dsc;
     uint8_t *bg_night_buf;
@@ -356,13 +358,25 @@ static void aq_ensure_mates_baked(void) {
 
 static void aq_build_night_from_day_rgb888(const uint8_t *day, uint32_t w, uint32_t h) {
     const size_t bytes = (size_t)w * (size_t)h * 3u;
-    uint8_t *dst = (uint8_t *)aq_psram_alloc(bytes);
+    uint8_t *dst = s_atlas.bg_night_buf ? s_atlas.bg_night_buf : (uint8_t *)aq_psram_alloc(bytes);
     if (!dst) return;
     for (size_t i = 0; i < bytes; i += 3u) {
         dst[i + 0] = (uint8_t)((day[i + 0] * 110u + 42u * 146u) >> 8);
         dst[i + 1] = (uint8_t)((day[i + 1] * 110u + 14u * 146u) >> 8);
         dst[i + 2] = (uint8_t)((day[i + 2] * 110u +  3u * 146u) >> 8);
+        // 圣诞树灯与金色缎带夜间保留暖光，水体沿用原夜色。
+        if (s_atlas.christmas && day[i + 2] > 200 && day[i + 1] > day[i]) {
+            const unsigned x = i / 3u % w, y = i / (3u * w);
+            const bool tree = x >= 112 && x <= 335 && y >= 70 && y <= 351;
+            const bool gifts = x >= 1000 && y >= 238 && y <= 368;
+            if (!tree && !gifts) continue;
+            const unsigned warmth = day[i + 1] - day[i];
+            const unsigned light = (day[i + 2] - 200u) * 3u * (warmth < 48 ? warmth : 48) / 48u;
+            for (unsigned c = 0; c < 3; ++c)
+                dst[i + c] = (dst[i + c] * (256u - light) + day[i + c] * light) >> 8;
+        }
     }
+    s_atlas.night_ready = true;
     s_atlas.bg_night_buf = dst;
     s_atlas.bg_night_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
     s_atlas.bg_night_dsc.header.cf = LV_COLOR_FORMAT_RGB888;
@@ -373,40 +387,8 @@ static void aq_build_night_from_day_rgb888(const uint8_t *day, uint32_t w, uint3
     s_atlas.bg_night_dsc.data = dst;
 }
 
-static void aq_ensure_bg_day_rgb888(void) {
-    if (s_atlas.bg_day_buf) return;
-    const uint8_t *src_pixels;
-    uint32_t cw, ch;
-    size_t src_stride;
-#ifdef ESP_PLATFORM
-    uint8_t *rgb565 = NULL;
-    size_t out_len = 0, w = 0, h = 0, stride = 0;
-    const size_t jpg_len = (size_t)(_binary_tank_jpg_end - _binary_tank_jpg_start);
-    esp_err_t err = jpeg_to_image(_binary_tank_jpg_start, jpg_len, &rgb565, &out_len, &w, &h, &stride);
-    if (err != ESP_OK || !rgb565) {
-        ESP_LOGW(TAG, "⚠️ 解码鱼缸水景底图失败: %s", esp_err_to_name(err));
-        return;
-    }
-    cw = (w >= AQ_W) ? AQ_W : (uint32_t)w;
-    ch = (h >= AQ_H) ? AQ_H : (uint32_t)h;
-    src_pixels = rgb565;
-    src_stride = stride;
-#else
-    const lv_image_dsc_t *src = dusk_aquarium_host_bg ? dusk_aquarium_host_bg() : NULL;
-    if (!src || !src->data) return;
-    cw = src->header.w;
-    ch = src->header.h;
-    src_pixels = src->data;
-    src_stride = src->header.stride;
-#endif
-    const size_t dst_bytes = (size_t)cw * (size_t)ch * 3u;
-    uint8_t *dst = (uint8_t *)aq_psram_alloc(dst_bytes);
-    if (!dst) {
-#ifdef ESP_PLATFORM
-        heap_caps_free(rgb565);
-#endif
-        return;
-    }
+static void aq_expand_original(uint8_t *dst, const uint8_t *src_pixels, size_t src_stride) {
+    const uint32_t cw = AQ_W, ch = AQ_H;
     for (uint32_t y = 0; y < ch; ++y) {
         const uint16_t *srow = (const uint16_t *)(src_pixels + (size_t)y * src_stride);
         uint8_t *drow = dst + (size_t)y * (size_t)cw * 3u;
@@ -421,30 +403,78 @@ static void aq_ensure_bg_day_rgb888(void) {
             drow += 3;
         }
     }
+}
+
+// 先验证输入并保存选择，最后覆盖现有缓冲。切换失败时继续显示原水景。
+static bool aq_load_background(bool christmas, bool persist) {
+    const size_t bytes = AQ_W * AQ_H * 3u;
+    const uint8_t *src = NULL;
+    size_t stride = 0;
 #ifdef ESP_PLATFORM
-    heap_caps_free(rgb565);
+    uint8_t *decoded = NULL;
+    if (christmas) {
+        if ((size_t)(_binary_christmas_bgr_end - _binary_christmas_bgr_start) != bytes) return false;
+        src = _binary_christmas_bgr_start;
+    } else {
+        size_t len = 0, w = 0, h = 0;
+        const size_t jpg_len = (size_t)(_binary_tank_jpg_end - _binary_tank_jpg_start);
+        esp_err_t err = jpeg_to_image(_binary_tank_jpg_start, jpg_len, &decoded, &len, &w, &h, &stride);
+        if (err != ESP_OK || !decoded || w < AQ_W || h < AQ_H || stride < AQ_W * 2u ||
+            len < (AQ_H - 1u) * stride + AQ_W * 2u) {
+            heap_caps_free(decoded);
+            ESP_LOGW(TAG, "原版鱼缸底图解码失败");
+            return false;
+        }
+        src = decoded;
+    }
+#else
+    if (christmas) {
+        if (dusk_aquarium_host_christmas) src = dusk_aquarium_host_christmas();
+    } else {
+        const lv_image_dsc_t *img = dusk_aquarium_host_bg ? dusk_aquarium_host_bg() : NULL;
+        if (img && img->header.w == AQ_W && img->header.h == AQ_H) {
+            src = img->data;
+            stride = img->header.stride;
+        }
+    }
+    if (!src) return false;
 #endif
-    s_atlas.bg_day_buf = dst;
-    s_atlas.bg_day_dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
-    s_atlas.bg_day_dsc.header.cf = LV_COLOR_FORMAT_RGB888;
-    s_atlas.bg_day_dsc.header.w = cw;
-    s_atlas.bg_day_dsc.header.h = ch;
-    s_atlas.bg_day_dsc.header.stride = cw * 3u;
-    s_atlas.bg_day_dsc.data_size = (uint32_t)dst_bytes;
-    s_atlas.bg_day_dsc.data = dst;
+    uint8_t *dst = s_atlas.bg_day_buf ? s_atlas.bg_day_buf : aq_psram_alloc(bytes);
+    const bool ok = dst && (!persist || dusk_aquarium_set_christmas(christmas));
+    if (ok) {
+        if (christmas) memcpy(dst, src, bytes);
+        else aq_expand_original(dst, src, stride);
+        s_atlas.christmas = christmas;
+        s_atlas.night_ready = false;
+        s_atlas.bg_day_buf = dst;
+        s_atlas.bg_day_dsc = (lv_image_dsc_t){
+            .header = {.magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB888,
+                       .w = AQ_W, .h = AQ_H, .stride = AQ_W * 3u},
+            .data_size = bytes, .data = dst,
+        };
+        ESP_LOGI(TAG, "鱼缸水景已加载，圣诞=%d", christmas);
+    } else if (!s_atlas.bg_day_buf) {
+        free(dst);
+    }
+#ifdef ESP_PLATFORM
+    heap_caps_free(decoded);
+#endif
+    return ok;
 }
 
 static const lv_image_dsc_t *aq_bg_for_lighting(bool daytime) {
-    aq_ensure_bg_day_rgb888();
-    if (!s_atlas.bg_day_buf) return NULL;
+    if (!s_atlas.bg_day_buf) {
+        const bool preferred = dusk_aquarium_christmas();
+        if (!aq_load_background(preferred, false) && !aq_load_background(!preferred, false)) return NULL;
+    }
     if (!daytime) {
         // 白天首次进入鱼缸时，不分配和生成夜景。
-        if (!s_atlas.bg_night_buf) {
+        if (!s_atlas.night_ready) {
             aq_build_night_from_day_rgb888(s_atlas.bg_day_buf,
                                           s_atlas.bg_day_dsc.header.w,
                                           s_atlas.bg_day_dsc.header.h);
         }
-        if (s_atlas.bg_night_buf) return &s_atlas.bg_night_dsc;
+        if (s_atlas.night_ready) return &s_atlas.bg_night_dsc;
     }
     return &s_atlas.bg_day_dsc;
 }

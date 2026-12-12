@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
-// [INPUT]: dusk_aquarium 状态服务、dusk_aquarium_sound 水声、dusk_lunar 农历、tank.jpg 与精灵表。
-// [OUTPUT]: 1280x452 互动淡水鱼缸场景，含昼夜切换、悬浮时钟与分层投喂。
+// [INPUT]: dusk_aquarium 状态服务、dusk_aquarium_sound 水声、dusk_lunar 农历、原版 JPEG、圣诞 BGR888 与精灵表。
+// [OUTPUT]: 1280x452 互动淡水鱼缸场景，含换肤、昼夜切换、按分钟更新的悬浮时钟与分层投喂。
 // [POS]: 桌面与静置共用的鱼缸主场景，由 dusk_idle.c 挂载到 lv_layer_top()。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 #include "dusk_aquarium_scene.h"
@@ -23,7 +23,10 @@
 #include "esp_timer.h"
 extern const uint8_t _binary_tank_jpg_start[];
 extern const uint8_t _binary_tank_jpg_end[];
+extern const uint8_t _binary_christmas_bgr_start[];
+extern const uint8_t _binary_christmas_bgr_end[];
 #else
+extern const uint8_t *dusk_aquarium_host_christmas(void) __attribute__((weak));
 extern const lv_image_dsc_t *dusk_aquarium_host_bg(void) __attribute__((weak));
 extern bool dusk_aquarium_host_now(struct tm *out) __attribute__((weak));
 #endif
@@ -144,6 +147,7 @@ typedef struct {
     lv_obj_t *lbl_date_shadow;
     lv_obj_t *lbl_date;
     lv_obj_t *btn_back;
+    lv_obj_t *btn_skin;
     lv_obj_t *btn_select;
     lv_obj_t *btn_sound;
     lv_obj_t *lbl_sound;
@@ -168,7 +172,8 @@ typedef struct {
     uint32_t rng;
     uint32_t last_tick_ms;
     uint32_t fps_window_start_ms;
-    uint32_t fps_frames;
+    int clock_minute;
+    bool pellets_active;
     int64_t render_start_us;
     int64_t render_sum_us;
     uint32_t render_cnt;
@@ -270,6 +275,9 @@ static void refresh_clock_and_lighting(aq_scene_t *s, bool force_lighting) {
     bool next_daytime = true;
 
     if (aq_get_local_time(&lt)) {
+        const int minute = ((lt.tm_year * 366 + lt.tm_yday) * 24 + lt.tm_hour) * 60 + lt.tm_min;
+        if (!force_lighting && s->clock_minute == minute) return;
+        s->clock_minute = minute;
         next_daytime = aq_is_daytime_hour(lt.tm_hour);
         snprintf(tbuf, sizeof(tbuf), "%02d:%02d", lt.tm_hour, lt.tm_min);
         const int year = lt.tm_year + 1900;
@@ -283,6 +291,8 @@ static void refresh_clock_and_lighting(aq_scene_t *s, bool force_lighting) {
             snprintf(dbuf, sizeof(dbuf), "%d年%d月%d日 %s", year, month, day, k_weekdays[wday]);
         }
     } else {
+        if (!force_lighting && s->clock_minute == -1) return;
+        s->clock_minute = -1;
         snprintf(tbuf, sizeof(tbuf), "--:--");
         snprintf(dbuf, sizeof(dbuf), "等待校时");
     }
@@ -374,12 +384,14 @@ static void sync_hud_visibility(aq_scene_t *s) {
     if (show_bar) {
         lv_obj_clear_flag(s->clock_box, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(s->btn_back, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(s->btn_skin, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(s->btn_select, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(s->btn_sound, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(s->pill_status, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(s->clock_box, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s->btn_back, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s->btn_skin, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s->btn_select, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s->btn_sound, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s->pill_status, LV_OBJ_FLAG_HIDDEN);
@@ -420,15 +432,13 @@ static void tick_cb(lv_timer_t *timer) {
     if (elapsed > 0 && elapsed < 250) {
         dt = aq_clampf((float)elapsed / 1000.0f, 0.012f, 0.080f);
     }
-    s->fps_frames++;
     const uint32_t win = now - s->fps_window_start_ms;
-    if (win >= 5000u) {
-        const float fps = (float)s->fps_frames * 1000.0f / (float)win;
+    if (win >= 30000u) {
+        const float fps = (float)s->render_cnt * 1000.0f / (float)win;
         const float r_ms = s->render_cnt ? ((float)s->render_sum_us / (float)s->render_cnt / 1000.0f) : 0.0f;
-        ESP_LOGI(TAG, "📊 鱼缸实测帧率: %.1f fps (%u 帧 / %u ms), 平均绘制+刷新=%.1f ms",
-                 fps, (unsigned)s->fps_frames, (unsigned)win, r_ms);
+        ESP_LOGI(TAG, "📊 鱼缸渲染 %.1f fps（%u 次 / %u ms），平均渲染 %.1f ms",
+                 fps, (unsigned)s->render_cnt, (unsigned)win, r_ms);
         s->fps_window_start_ms = now;
-        s->fps_frames = 0;
         s->render_sum_us = 0;
         s->render_cnt = 0;
     }
@@ -440,8 +450,8 @@ static void tick_cb(lv_timer_t *timer) {
         refresh_clock_and_lighting(s, false);
     }
     step_bubbles(s, dt);
-    step_pellets(s, dt);
-    const bool feeding = has_active_food(s);
+    if (s->pellets_active) step_pellets(s, dt);
+    const bool feeding = s->pellets_active && has_active_food(s);
     step_mates(s, dt, feeding);
     step_fish(s, dt, feeding);
     if (s->notice_text[0] != '\0' && s->age >= s->notice_until) {
@@ -467,6 +477,18 @@ static void on_drawer_close_cb(lv_event_t *e) {
     if (!s) return;
     s->drawer_open = false;
     sync_hud_visibility(s);
+}
+
+static void on_skin_cb(lv_event_t *e) {
+    aq_scene_t *s = (aq_scene_t *)lv_event_get_user_data(e);
+    if (!s || s->immersive || s->drawer_open) return;
+    if (!aq_load_background(!s_atlas.christmas, true)) {
+        show_notice(s, "换肤失败，请重试", 2.4f);
+        return;
+    }
+    apply_lighting_theme(s, s->daytime);
+    lv_obj_invalidate(s->bg_img);
+    show_notice(s, s_atlas.christmas ? "圣诞水景" : "清溪水景", 2.0f);
 }
 
 static void on_sound_toggle_cb(lv_event_t *e) {
@@ -709,6 +731,7 @@ lv_obj_t *dusk_aquarium_scene_create(lv_obj_t *parent, dusk_aquarium_close_cb_t 
     init_pellets(s);
 
     s->btn_back = make_pill_btn(s->root, 22, 18, 114, 49, 22, "< 返回", on_back_cb, s, NULL);
+    s->btn_skin = make_pill_btn(s->root, 895, 18, 100, 49, 22, "换肤", on_skin_cb, s, NULL);
     s->btn_select = make_pill_btn(s->root, 1004, 18, 100, 49, 22, "选鱼", on_select_open_cb, s, NULL);
     s->btn_sound = make_pill_btn(s->root, 1113, 18, 145, 49, 22, "水声 · 关", on_sound_toggle_cb, s, &s->lbl_sound);
 

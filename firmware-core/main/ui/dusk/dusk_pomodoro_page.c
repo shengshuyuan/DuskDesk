@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 // [INPUT]: dusk_pomodoro 状态机、esp_timer、dusk_theme、Material Symbols 与 app_task_manager。
-// [OUTPUT]: 模式卡、进度环、状态操作按钮和错开触控位置的结束确认。
+// [OUTPUT]: 模式卡、进度环、状态操作按钮、结束确认和跨页到点提醒。
 // [POS]: 暮蓝远山番茄钟页实现，切页或息屏期间计时不中断。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 #include "dusk_pomodoro_page.h"
@@ -20,6 +20,40 @@ static lv_obj_t *s_arc, *s_timer_lbl, *s_state_lbl;
 static lv_obj_t *s_cmd_title, *s_cmd_hint, *s_main_btn, *s_end_btn;
 static lv_obj_t *s_main_lbl, *s_main_icon, *s_end_lbl, *s_end_icon;
 static bool s_confirm_end;
+
+static lv_obj_t *s_completion;
+
+static void completion_cb(lv_event_t *e) {
+    const bool start_next = lv_event_get_user_data(e) != NULL;
+    lv_obj_delete(s_completion);
+    s_completion = NULL;
+    if (start_next) dusk_pomodoro_toggle(esp_timer_get_time() / 1000);
+    else dusk_pomodoro_end();
+    dusk_pomodoro_page_refresh();
+}
+
+void dusk_pomodoro_show_completion(void) {
+    if (s_completion || s_root) return;
+    dusk_pomodoro_snapshot_t snap;
+    dusk_pomodoro_snapshot(esp_timer_get_time() / 1000, &snap);
+    if (snap.state != DUSK_POMO_DONE) return;
+
+    // 保留底层页面和键盘。遮罩接住面板外的触摸。
+    s_completion = dusk_box(lv_layer_top(), 0, 0, 1280, 452);
+    lv_obj_add_flag(s_completion, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(s_completion, lv_color_hex(DUSK_COL_SHEET_BG), 0);
+    lv_obj_set_style_bg_opa(s_completion, 150, 0);
+    lv_obj_t *panel = dusk_box(s_completion, 380, 111, 520, 230);
+    dusk_apply_glass_panel(panel, 26);
+    lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+    lv_obj_t *title = dusk_label(panel, snap.state_text, 30, 32, 460, DUSK_COL_TEXT, dusk_font_30());
+    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_t *detail = dusk_label(panel, snap.phase_title, 30, 80, 460, DUSK_COL_MUTED, dusk_font_24());
+    lv_obj_set_style_text_align(detail, LV_TEXT_ALIGN_CENTER, 0);
+    dusk_create_button(panel, "结束", 30, 136, 180, 64, completion_cb, NULL, false, dusk_font_24());
+    dusk_create_button(panel, snap.main_action, 226, 136, 264, 64,
+                       completion_cb, panel, true, dusk_font_24());
+}
 
 static void home_cb(lv_event_t *e) {
     (void)e;

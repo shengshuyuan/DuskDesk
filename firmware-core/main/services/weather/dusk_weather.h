@@ -1,5 +1,5 @@
 // [INPUT]: 腾讯天气、Open-Meteo、国内天气 JSON 与已保存城市编号。
-// [OUTPUT]: 天气解析、天气类型、同日缓存判断和桌面摘要。
+// [OUTPUT]: 天气解析、天气类型、同日缓存判断、桌面摘要和失败退避。
 // [POS]: 天气服务的纯逻辑。网络与 NVS 在 dusk_weather_port.cc。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 #pragma once
@@ -57,6 +57,7 @@ bool dusk_weather_parse(const char *json, dusk_weather_reading_t *out);
 bool dusk_weather_parse_qq(const char *json, dusk_weather_reading_t *out);
 bool dusk_weather_parse_itboy(const char *json, dusk_weather_reading_t *out);
 bool dusk_weather_cache_matches(const dusk_weather_cache_t *cache, int32_t city);
+uint32_t dusk_weather_retry_seconds(unsigned failures);
 bool dusk_weather_should_fetch(bool online, bool clock_valid, int32_t city,
                                const dusk_weather_cache_t *cache, int64_t now_unix);
 void dusk_weather_format(const dusk_weather_cache_t *cache, int32_t city, bool online,

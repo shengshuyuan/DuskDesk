@@ -9,6 +9,12 @@
 | [main/audio/aquarium](main/audio/aquarium/) | 水声合成与扬声器适配 |
 | [main/ui/dusk/fonts](main/ui/dusk/fonts/) | Noto Sans SC 和 Montserrat 的 LVGL 位图字库及各自的 SIL OFL 1.1 许可 |
 
+## 接入 v0.2.0 组件
+
+- 鱼缸使用同一组昼夜缓冲。板级工程嵌入清溪底图 `tank.jpg` 和圣诞底图 `christmas.bgr`。后者为 1280 × 452、每行 3840 字节的 BGR888 数据。完整美术资源随设备安装包交付。模拟器使用 `dusk_aquarium_host_christmas()` 提供同格式数据。
+- 城市偏好写入成功后调用 `dusk_weather_set_city()`。在 LVGL 线程将保存结果传给 `dusk_weather_page_city_saved()`。首页按快照刷新。
+- 番茄钟到点时唤醒屏幕，调用 `dusk_pomodoro_show_completion()`。原页面继续保留。
+
 ## 在电脑上验证
 
 安装 Python 3、C 编译器和支持中文农历的 Node.js 22，从仓库根目录运行。

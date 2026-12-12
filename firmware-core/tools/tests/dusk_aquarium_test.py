@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""宿主机单元测试：验证鱼缸状态机、每日余粮、成长与 NVS 存档行为。"""
+# [INPUT]: 鱼缸服务与模拟存档。
+# [OUTPUT]: 验证水景独立性、余粮、成长与存档兼容。
+# [POS]: 鱼缸服务宿主机回归测试。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
 
 from pathlib import Path
 import subprocess
@@ -56,6 +59,12 @@ int main(void) {
     assert(st->count == 4);
     assert(st->remaining == 3);
     assert(st->sound == 0);
+    assert(dusk_aquarium_christmas());
+    const aquarium_save_t initial = saved;
+    assert(dusk_aquarium_set_christmas(false));
+    assert(!dusk_aquarium_christmas());
+    assert(dusk_aquarium_set_christmas(true));
+    assert(!memcmp(&initial, &saved, sizeof(saved)));
     assert(st->fish[0].adult == 1 && st->fish[2].adult == 0 && st->fish[2].growth == 0);
 
     // 三次投喂分别消耗一次额度。第四次不增加成长。

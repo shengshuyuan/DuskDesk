@@ -1,5 +1,5 @@
 // [INPUT]: 本地日期、NVS 与 LVGL 线程提交的养成操作。
-// [OUTPUT]: 提供每日三次投喂、鱼群成长、入缸和水声偏好，沿用旧存档的已用次数。
+// [OUTPUT]: 提供每日三次投喂、鱼群成长、入缸、水声和独立的水景偏好，沿用旧存档的已用次数。
 // [POS]: 页面共用的鱼缸状态。鱼群与余粮在同一次 NVS 提交中写入。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 #include "dusk_aquarium.h"
@@ -23,6 +23,7 @@ enum { SAVE_VERSION = 2, LEGACY_SAVE_VERSION = 1, LEGACY_DAILY_FOOD = 2 };
 
 static aquarium_save_t saved;
 static bool loaded;
+static bool christmas = true;
 
 static aquarium_save_t new_tank(void) {
     // 首次进入时，鱼种、成幼比例与定稿的四鱼画面一致。
@@ -166,4 +167,31 @@ bool dusk_aquarium_set_sound(bool enabled) {
     aquarium_save_t next = saved;
     next.tank.sound = enabled;
     return commit(&next);
+}
+
+// 单独保存水景，原有 32 字节养成存档保持不变。
+bool dusk_aquarium_christmas(void) {
+#ifdef ESP_PLATFORM
+    nvs_handle_t handle;
+    if (nvs_open(namespace_name, NVS_READONLY, &handle) == ESP_OK) {
+        uint8_t value;
+        if (nvs_get_u8(handle, "christmas", &value) == ESP_OK && value <= 1) christmas = value;
+        nvs_close(handle);
+    }
+#endif
+    return christmas;
+}
+
+bool dusk_aquarium_set_christmas(bool enabled) {
+#ifdef ESP_PLATFORM
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(namespace_name, NVS_READWRITE, &handle);
+    if (err != ESP_OK) return false;
+    err = nvs_set_u8(handle, "christmas", enabled);
+    if (err == ESP_OK) err = nvs_commit(handle);
+    nvs_close(handle);
+    if (err != ESP_OK) return false;
+#endif
+    christmas = enabled;
+    return true;
 }

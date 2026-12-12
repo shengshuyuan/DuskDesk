@@ -1,5 +1,5 @@
 // [INPUT]: Open-Meteo JSON 文本与缓存结构。
-// [OUTPUT]: 解析三路预报、映射天气类型、判断同城与同日缓存、生成桌面摘要。
+// [OUTPUT]: 解析三路预报、映射天气类型、判断同城与同日缓存、生成桌面摘要和失败退避。
 // [POS]: 天气服务中可在主机上单独验证的部分。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 #include "dusk_weather.h"
@@ -515,6 +515,11 @@ bool dusk_weather_same_day(int64_t fetched_unix, int64_t now_unix) {
     struct tm fetched_day, today;
     return localtime_r(&fetched, &fetched_day) && localtime_r(&now, &today) &&
            fetched_day.tm_year == today.tm_year && fetched_day.tm_yday == today.tm_yday;
+}
+
+uint32_t dusk_weather_retry_seconds(unsigned failures) {
+    static const uint16_t delays[] = {0, 30, 60, 300, 900};
+    return delays[failures < 4 ? failures : 4];
 }
 
 bool dusk_weather_should_fetch(bool online, bool clock_valid, int32_t city,

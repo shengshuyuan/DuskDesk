@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 // [INPUT]: 天气快照、dusk_weather_fx 实景动效、城市切换接口、dusk_theme 与页面跳转接口。
-// [OUTPUT]: 渲染 1280x452 全屏动态气象风景页、当前气象指标卡、未来 12 小时预报与页内城市选择器。
+// [OUTPUT]: 渲染 1280x452 全屏动态气象风景页、当前气象指标卡、未来 12 小时预报与已保存城市。
 // [POS]: 暮蓝远山全屏动态天气查看页实现。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 #include "dusk_weather_page.h"
@@ -68,7 +68,10 @@ static void settings_cb(lv_event_t *e) {
 static void refresh_cb(lv_event_t *e) {
     (void)e;
     dusk_weather_request_refresh(true);
-    if (s_update_lbl) lv_label_set_text(s_update_lbl, "正在获取最新预报…");
+    // 快速失败时，两次轮询读到的快照可能相同。
+    s_has_drawn = false;
+    lv_obj_add_state(s_refresh_btn, LV_STATE_DISABLED);
+    lv_label_set_text(s_update_lbl, "正在获取最新预报…");
 }
 
 static void hour_cb(lv_event_t *e) {
@@ -96,10 +99,7 @@ static void pick_city_cb(lv_event_t *e) {
     const int32_t city = (int32_t)(intptr_t)lv_event_get_user_data(e);
     if (s_city_sheet) lv_obj_add_flag(s_city_sheet, LV_OBJ_FLAG_HIDDEN);
     if (city >= 0 && city < DUSK_CITY_COUNT) {
-        xz_provision_request_city(city);
-        dusk_weather_request_refresh(true);
-        if (s_city_pill_lbl) lv_label_set_text(s_city_pill_lbl, dusk_cities[city].name);
-        if (s_update_lbl) lv_label_set_text(s_update_lbl, "已切换城市，正在获取预报…");
+        if (!xz_provision_request_city(city)) dusk_weather_page_city_saved(false);
     }
 }
 
@@ -318,9 +318,22 @@ void dusk_weather_page_close(void) {
 
 bool dusk_weather_page_is_open(void) { return s_root != NULL; }
 
+void dusk_weather_page_city_saved(bool saved) {
+    if (!s_root) return;
+    if (!saved) {
+        lv_label_set_text(s_update_lbl, "保存失败，请重试");
+        return;
+    }
+    s_selected_hour = 0;
+    s_has_drawn = false;
+    dusk_weather_page_refresh();
+}
+
 void dusk_weather_page_refresh(void) {
     if (!s_root) return;
-    if (s_fx) dusk_wfx_set_paused(s_fx, dusk_idle_is_active());
+    const bool covered = dusk_idle_is_active();
+    if (s_fx) dusk_wfx_set_paused(s_fx, covered);
+    if (covered) return;
     dusk_status_pill_refresh(&s_pill);
 
     dusk_weather_snapshot_t snap;
@@ -345,7 +358,7 @@ void dusk_weather_page_refresh(void) {
     const int32_t safe_city = (city >= 0 && city < DUSK_CITY_COUNT) ? city : 0;
     lv_label_set_text(s_city_pill_lbl, dusk_cities[safe_city].name);
 
-    if (snap.online) lv_obj_remove_state(s_refresh_btn, LV_STATE_DISABLED);
+    if (snap.online && !snap.fetching) lv_obj_remove_state(s_refresh_btn, LV_STATE_DISABLED);
     else lv_obj_add_state(s_refresh_btn, LV_STATE_DISABLED);
 
     const dusk_weather_sky_t sky = snap.has_cache ? dusk_weather_sky(snap.reading.weather_code) : DUSK_SKY_UNKNOWN;
@@ -428,12 +441,12 @@ void dusk_weather_page_refresh(void) {
         const time_t t = (time_t)snap.fetched_unix;
         if (localtime_r(&t, &tm_f) != NULL) {
             snprintf(buf, sizeof(buf), "%s · %02d-%02d %02d:%02d 更新 · 轻点时段查看详情",
-                     snap.online && today ? "在线预报" : "缓存预报",
+                     snap.online && today && !snap.failed ? "在线预报" : "缓存预报",
                      tm_f.tm_mon + 1, tm_f.tm_mday, tm_f.tm_hour, tm_f.tm_min);
             lv_label_set_text(s_update_lbl, buf);
         }
     } else {
-        lv_label_set_text(s_update_lbl, snap.online ? "在线预报 · 轻点时段查看详情" : "离线缓存 · 等待校时");
+        lv_label_set_text(s_update_lbl, snap.online ? "缓存预报 · 等待校时" : "离线缓存 · 等待校时");
     }
 
     const int count = snap.reading.hour_count > DUSK_WEATHER_HOURS ? DUSK_WEATHER_HOURS : snap.reading.hour_count;

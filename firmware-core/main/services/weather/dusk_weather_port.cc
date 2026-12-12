@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 // [INPUT]: 腾讯天气、Open-Meteo、国内天气 HTTP、dusk_desktop 命名空间与 Wi-Fi 连接状态。
-// [OUTPUT]: 把同城天气缓存写入 NVS，把摘要交给桌面，并向详情页输出线程安全快照。
+// [OUTPUT]: 把同城天气缓存写入 NVS，向桌面与详情页发布同城快照。失败后分级退避。
 // [POS]: 天气服务的设备端口。解析规则在 dusk_weather.c。
 // [PROTOCOL]: Update this header on change, then check AGENTS.md
 #include "dusk_weather_port.h"
@@ -10,12 +10,10 @@
 
 #include <esp_heap_caps.h>
 #include <esp_log.h>
-#include <esp_lvgl_port.h>
+#include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
-#include <lwip/dns.h>
-#include <lwip/netdb.h>
 #include <nvs.h>
 #include <wifi_manager.h>
 
@@ -23,10 +21,6 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
-
-extern "C" {
-#include "desktop_home.h"
-}
 
 namespace {
 
@@ -41,23 +35,6 @@ SemaphoreHandle_t s_mutex = nullptr;
 TaskHandle_t s_task = nullptr;
 std::atomic_bool s_force_refresh{false};
 dusk_weather_snapshot_t s_snapshot = {};
-
-void LogHostDns(const char *host) {
-    const ip_addr_t *dns0 = dns_getserver(0);
-    struct addrinfo hints = {};
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    struct addrinfo *res = nullptr;
-    const int gai = getaddrinfo(host, nullptr, &hints, &res);
-    char ip_str[40] = "N/A";
-    if (gai == 0 && res && res->ai_addr) {
-        auto *in = reinterpret_cast<struct sockaddr_in *>(res->ai_addr);
-        inet_ntop(AF_INET, &in->sin_addr, ip_str, sizeof(ip_str));
-    }
-    if (res) freeaddrinfo(res);
-    ESP_LOGI(kTag, "🔍 DNS=%s 解析 %s -> %s (gai=%d)",
-             dns0 ? ipaddr_ntoa(dns0) : "null", host, ip_str, gai);
-}
 
 int32_t ReadCity() {
     int32_t city = 0;
@@ -87,7 +64,7 @@ bool SaveCache(const dusk_weather_cache_t *cache) {
     return err == ESP_OK;
 }
 
-bool FetchHttpJson(const char *tag_name, const char *host, const char *url, char *buf, int cap) {
+bool FetchHttpJson(const char *tag_name, const char *url, char *buf, int cap) {
     buf[0] = '\0';
     auto *network = Board::GetInstance().GetNetwork();
     if (network == nullptr) return false;
@@ -100,7 +77,6 @@ bool FetchHttpJson(const char *tag_name, const char *host, const char *url, char
 
     if (auto opened = http->Open("GET", url); !opened) {
         ESP_LOGW(kTag, "⚠️ %s 连接失败：%s", tag_name, opened.error().ToString().c_str());
-        LogHostDns(host);
         return false;
     }
 
@@ -133,6 +109,13 @@ bool FetchHttpJson(const char *tag_name, const char *host, const char *url, char
     return true;
 }
 
+int32_t CurrentCity() {
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    const int32_t city = s_snapshot.city;
+    xSemaphoreGive(s_mutex);
+    return city;
+}
+
 bool FetchReading(int32_t city, dusk_weather_reading_t *reading) {
     char *buf = static_cast<char *>(heap_caps_malloc(kBodyCap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (buf == nullptr) buf = static_cast<char *>(malloc(kBodyCap));
@@ -145,11 +128,15 @@ bool FetchReading(int32_t city, dusk_weather_reading_t *reading) {
              "&weather_type=observe%%7Cforecast_1h%%7Cforecast_24h"
              "&province=%s&city=%s",
              dusk_cities[city].province_q, dusk_cities[city].city_q);
-    if (FetchHttpJson("腾讯天气", "wis.qq.com", url, buf, kBodyCap) && dusk_weather_parse_qq(buf, reading)) {
+    if (FetchHttpJson("腾讯天气", url, buf, kBodyCap) && dusk_weather_parse_qq(buf, reading)) {
         free(buf);
         return true;
     }
 
+    if (city != CurrentCity()) {
+        free(buf);
+        return false;
+    }
     // 备源：Open-Meteo（海外/代理网络下自动兜底）。
     snprintf(url, sizeof(url),
              "https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s"
@@ -158,56 +145,34 @@ bool FetchReading(int32_t city, dusk_weather_reading_t *reading) {
              "&daily=temperature_2m_max,temperature_2m_min"
              "&timezone=Asia%%2FShanghai&forecast_days=1&forecast_hours=12",
              dusk_cities[city].latitude, dusk_cities[city].longitude);
-    if (FetchHttpJson("Open-Meteo", "api.open-meteo.com", url, buf, kBodyCap) &&
+    if (FetchHttpJson("Open-Meteo", url, buf, kBodyCap) &&
         dusk_weather_parse(buf, reading)) {
         free(buf);
         return true;
     }
 
+    if (city != CurrentCity()) {
+        free(buf);
+        return false;
+    }
     // 明文 HTTP，国内网络在 HTTPS 握手失败时仍能填上当前温度。
     snprintf(url, sizeof(url), "http://t.weather.itboy.net/api/weather/city/%s",
              dusk_cities[city].itboy_id);
-    const bool ok = FetchHttpJson("国内天气", "t.weather.itboy.net", url, buf, kBodyCap) &&
+    const bool ok = FetchHttpJson("国内天气", url, buf, kBodyCap) &&
                     dusk_weather_parse_itboy(buf, reading);
     free(buf);
     if (!ok) ESP_LOGW(kTag, "⚠️ 获取%s天气失败（三个数据源均不可达）", dusk_cities[city].name);
     return ok;
 }
 
-struct UiText {
-    char text[64];
-};
-
-void ShowSummary(void *param) {
-    auto *text = static_cast<UiText *>(param);
-    desktop_home_set_weather(text->text);
-    free(text);
-}
-
-void PostSummary(const char *text) {
-    static char shown[64] = "";
-    if (strncmp(shown, text, sizeof(shown)) == 0) return;
-    auto *copy = static_cast<UiText *>(malloc(sizeof(UiText)));
-    if (copy == nullptr) return;
-    snprintf(copy->text, sizeof(copy->text), "%s", text);
-    if (lvgl_port_lock(0)) {
-        const lv_result_t result = lv_async_call(ShowSummary, copy);
-        lvgl_port_unlock();
-        if (result == LV_RESULT_OK) {
-            snprintf(shown, sizeof(shown), "%s", text);
-            return;
-        }
-    }
-    free(copy);
-}
-
 void UpdateSnapshot(const dusk_weather_cache_t *cache, bool have_cache, int32_t city,
-                    bool online, bool fetching, bool clock_valid) {
+                    bool online, bool fetching, bool clock_valid, bool failed) {
     if (s_mutex == nullptr) return;
     dusk_weather_snapshot_t next;
     memset(&next, 0, sizeof(next));
     next.city = city;
     next.online = online;
+    next.failed = failed;
     next.fetching = fetching;
     next.clock_valid = clock_valid;
     const bool matches = have_cache && dusk_weather_cache_matches(cache, city);
@@ -217,7 +182,7 @@ void UpdateSnapshot(const dusk_weather_cache_t *cache, bool have_cache, int32_t 
         next.reading = cache->reading;
     }
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    memcpy(&s_snapshot, &next, sizeof(s_snapshot));
+    if (s_snapshot.city == city) s_snapshot = next;
     xSemaphoreGive(s_mutex);
 }
 
@@ -232,39 +197,45 @@ void WeatherTask(void *arg) {
     (void)arg;
     dusk_weather_cache_t cache = {};
     bool have_cache = LoadCache(&cache);
+    unsigned failures = 0;
+    int64_t retry_at_us = 0;
+    int32_t previous_city = -1;
+    bool was_online = false;
     for (;;) {
-        const int32_t city = ReadCity();
+        const int32_t city = CurrentCity();
+        const bool online = WifiManager::GetInstance().IsConnected();
+        if (city != previous_city || (online && !was_online)) {
+            retry_at_us = 0;
+            failures = 0;
+        }
+        previous_city = city;
+        was_online = online;
         int64_t now_unix = 0;
         const bool clock_valid = ClockValid(&now_unix);
-        const bool online = WifiManager::GetInstance().IsConnected();
         const bool force = s_force_refresh.exchange(false);
-        const bool fetch = online && (force || dusk_weather_should_fetch(online, clock_valid, city, have_cache ? &cache : nullptr, now_unix));
-
-        UpdateSnapshot(&cache, have_cache, city, online, fetch, clock_valid);
-        char summary[64];
-        dusk_weather_format(have_cache ? &cache : nullptr, city, online, fetch, clock_valid, summary, sizeof(summary));
-        PostSummary(summary);
-
+        const bool due = dusk_weather_should_fetch(online, clock_valid, city,
+                                                    have_cache ? &cache : nullptr, now_unix);
+        const bool fetch = online && (force || (due && esp_timer_get_time() >= retry_at_us));
+        UpdateSnapshot(&cache, have_cache, city, online, fetch, clock_valid, failures != 0);
         if (fetch) {
             dusk_weather_reading_t reading = {};
-            if (FetchReading(city, &reading)) {
+            const bool ok = FetchReading(city, &reading);
+            if (city != CurrentCity()) continue;
+            if (ok) {
                 cache.magic = DUSK_WEATHER_MAGIC;
                 cache.city = city;
                 cache.fetched_unix = time(nullptr);
                 cache.reading = reading;
                 have_cache = true;
+                failures = 0;
+                retry_at_us = 0;
                 SaveCache(&cache);
-                int64_t post_unix = 0;
-                const bool post_clock = ClockValid(&post_unix);
-                UpdateSnapshot(&cache, have_cache, city, true, false, post_clock);
-                dusk_weather_format(&cache, city, true, false, post_clock, summary, sizeof(summary));
-                PostSummary(summary);
-                ESP_LOGI(kTag, "✅ 已更新%s天气：%s", dusk_cities[city].name, summary);
             } else {
-                UpdateSnapshot(&cache, have_cache, city, online, false, clock_valid);
-                dusk_weather_format(have_cache ? &cache : nullptr, city, online, false, clock_valid, summary, sizeof(summary));
-                PostSummary(summary);
+                if (failures < 4) ++failures;
+                retry_at_us = esp_timer_get_time() + 1000000LL * dusk_weather_retry_seconds(failures);
             }
+            UpdateSnapshot(&cache, have_cache, city, WifiManager::GetInstance().IsConnected(),
+                           false, ClockValid(&now_unix), failures != 0);
         }
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(kPollMs));
     }
@@ -279,6 +250,7 @@ void dusk_weather_start(void) {
         s_mutex = xSemaphoreCreateMutex();
         if (s_mutex == nullptr) return;
     }
+    s_snapshot.city = ReadCity();
     started = true;
     if (xTaskCreate(WeatherTask, "dusk_weather", 20480, nullptr, 3, &s_task) != pdPASS) {
         started = false;
@@ -303,4 +275,18 @@ void dusk_weather_request_refresh(bool force) {
     if (s_task != nullptr) {
         xTaskNotifyGive(s_task);
     }
+}
+
+void dusk_weather_set_city(int32_t city) {
+    if (!s_mutex || city < 0 || city >= DUSK_CITY_COUNT) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_snapshot.city != city) {
+        const bool online = s_snapshot.online;
+        s_snapshot = {};
+        s_snapshot.city = city;
+        s_snapshot.online = online;
+        s_snapshot.fetching = online;
+    }
+    xSemaphoreGive(s_mutex);
+    dusk_weather_request_refresh(false);
 }

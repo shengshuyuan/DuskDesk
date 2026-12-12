@@ -1,4 +1,7 @@
-"""验证天气解析、同城缓存和桌面摘要。"""
+# [INPUT]: 天气纯逻辑和本地样本。
+# [OUTPUT]: 验证天气解析、同城缓存、退避和桌面摘要。
+# [POS]: 天气服务的宿主机回归测试。
+# [PROTOCOL]: Update this header on change, then check AGENTS.md
 from pathlib import Path
 import os
 import subprocess
@@ -133,6 +136,8 @@ int main(void) {
     assert(itboy.weather_code == 3);
     assert(itboy.hour_count == 1 && itboy.hour_temp_c[0] == 8);
 
+    const unsigned retry[] = {0, 30, 60, 300, 900, 900};
+    for (unsigned i = 0; i < 6; ++i) assert(dusk_weather_retry_seconds(i) == retry[i]);
     puts("dusk_weather_test ok");
     return 0;
 }
