@@ -1,5 +1,7 @@
 # DuskDesk · 暮蓝远山
 
+[下载 DuskDesk v0.1.0 安装包](https://github.com/shengshuyuan/DuskDesk/releases/download/v0.1.0/DuskDesk-6.2in-v0.1.0.zip)
+
 DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5 AIBox。1280 × 452 的横屏主页显示时间、农历和天气，也可以一键打开番茄钟、淡水鱼缸和 Mac 应用。
 
 ![DuskDesk 主页的 LVGL 模拟器截图](docs/screenshots/desktop.png)
@@ -39,10 +41,10 @@ DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5
 
 - [Mac 快捷操作接收端](mac-shortcuts/README.md)支持 macOS，搭配已刷入兼容 DuskDesk 固件的板子使用。
 - [固件组件与测试](firmware-core/README.md)包含鱼缸、天气、农历、番茄钟、校时、LVGL 页面、音效和开放字库，可在电脑上运行五项宿主测试。
-- 完整固件尚未公开。现阶段 GitHub 下载的源码无法单独构建设备固件。确认上游板级分支的分发许可、替换受限字库并完成公开版本的真机验证后，在 [Releases](https://github.com/shengshuyuan/DuskDesk/releases) 提供烧录包。
+- 从 [Releases](https://github.com/shengshuyuan/DuskDesk/releases/latest) 下载设备端 ZIP，解压后按 `INSTALL.txt` 通过 P4 下载口刷入同款 6.2 寸设备。ZIP 包含烧录文件、地址清单和校验值。
 
 ## 版本维护
 
-以 `v0.1.0` 为首个计划公开的固件版本。兼容修复增加补丁号，新增功能增加次版本号，涉及分区、板型支持或配对协议的不兼容变更时，在发布说明中写明迁移和回退方法。已发布标签对应固定提交。发布记录见 [CHANGELOG.md](CHANGELOG.md)，构建和验收要求见 [发布流程](docs/releasing.md)。
+首个公开设备端安装包版本为 `v0.1.0`。兼容修复增加补丁号，新增功能增加次版本号，涉及分区、板型支持或配对协议的不兼容变更时，在发布说明中写明迁移和回退方法。已发布标签对应固定提交。发布记录见 [CHANGELOG.md](CHANGELOG.md)，构建和验收要求见 [发布流程](docs/releasing.md)。
 
 固件基于 [ESP32-P4/C5 AIBox](https://gitee.com/Ergou-/esp32-p4xc5-aibox) 的 6.2 寸桌面分支开发，并沿用 [小智 ESP32](https://github.com/78/xiaozhi-esp32) 的部分组件。仓库的 [LICENSE](LICENSE) 适用于本仓库发布的原创代码。
