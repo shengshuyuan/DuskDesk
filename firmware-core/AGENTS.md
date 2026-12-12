@@ -1,0 +1,10 @@
+# DuskDesk 公开固件组件
+
+> L2 | Parent: ../AGENTS.md
+
+- `main/services/` 提供设备状态、时间与天气逻辑。UI 和宿主测试依赖这些接口。
+- `main/ui/dusk/` 提供 LVGL 页面。板级工程负责初始化屏幕、触摸和资源。
+- `main/audio/aquarium/` 将合成水声送入设备扬声器任务。
+- `tools/tests/` 由 Python 调用宿主编译器验证核心逻辑。
+
+[PROTOCOL]: Update this header on change, then check AGENTS.md

@@ -22,3 +22,6 @@ bin-release/
 *.key
 .venv/
 __pycache__/
+
+# 固件组件宿主测试的构建缓存
+/firmware-core/.cache/
