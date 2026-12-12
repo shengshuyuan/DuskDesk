@@ -13,7 +13,7 @@ DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5
 | 时钟与农历 | 主页显示北京时间。联网后自动校时，点日期进入农历日历。 |
 | 动态天气 | 在设置中选择城市，查看当前天气和逐小时预报。断网时可查看最近的同城缓存。 |
 | 番茄钟 | 在专注和休息之间切换，可以暂停、继续或结束计时。 |
-| 淡水鱼缸 | 点主页入口打开，也可在静置后进入。支持选鱼、投喂和切换水声。 |
+| 淡水鱼缸 | 点主页入口打开，也可在静置后进入。支持选鱼和切换水声。每天可手动投喂三次，每次 32 粒，其中 6 粒沉底供两只蟹和田螺。 |
 | Mac 应用启动 | 通过 USB 配对，之后可在同一局域网从小屏启动已配置的 Mac 应用。 |
 | 设备设置 | 在小屏上连接 Wi-Fi，设置天气城市、息屏时间和声音。 |
 
@@ -35,7 +35,7 @@ DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5
 
 目标板为 `sila-p4c5-6.2in`，使用 ESP32-P4X（P4 芯片 v3.x）、ESP32-C5（ESP-Hosted Wi-Fi）、AXS15260D 触控屏和 ES8389 音频。面板物理分辨率为 452 × 1280，界面旋转后按 1280 × 452 绘制。固件使用 [ESP-IDF 6.1](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32p4/get-started/index.html) 和 LVGL 9.5。
 
-当前 GitHub 仓库提供项目介绍、界面预览和 [Mac 快捷操作接收端](mac-shortcuts/README.md)。完整固件仍在准备公开发布。首个固件版本需要确认板级上游分支的分发许可，替换受限的内嵌字库，并通过独立构建和真机验收。届时可在 [Releases](https://github.com/shengshuyuan/DuskDesk/releases) 下载对应版本。
+当前 GitHub 仓库提供项目介绍、界面预览、[Mac 快捷操作接收端](mac-shortcuts/README.md)和[鱼缸状态服务](firmware-core/main/services/aquarium/)。鱼缸服务包含投喂额度、鱼群成长和旧存档迁移，可在电脑上运行 `python3 firmware-core/tools/tests/dusk_aquarium_test.py` 验证。完整固件仍在准备公开发布。首个固件版本需要确认板级上游分支的分发许可，替换受限的内嵌字库，并通过独立构建和真机验收。届时可在 [Releases](https://github.com/shengshuyuan/DuskDesk/releases) 下载对应版本。
 
 ## 版本维护
 
