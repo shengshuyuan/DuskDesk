@@ -17,11 +17,17 @@ DuskDesk 是一款可触控的桌面小屏，适配 6.2 寸 ESP32-P4X + ESP32-C5
 | Mac 应用启动 | 通过 USB 配对，之后可在同一局域网从小屏启动已配置的 Mac 应用。 |
 | 设备设置 | 在小屏上连接 Wi-Fi，设置天气城市、息屏时间和声音。 |
 
-<details>
-<summary>查看天气和鱼缸设计样稿</summary>
+## 鱼缸预览
 
+![淡水鱼缸白天模式，显示时间 16:25、星期和农历](docs/screenshots/aquarium-preview.png)
+
+*LVGL 模拟器截图。点亮操作时显示时钟和日期，静置观赏时隐藏。*
+
+<details>
+<summary>查看鱼缸夜间模式和天气设计样稿</summary>
+
+![淡水鱼缸夜间模式，显示时间 21:30、星期和农历](docs/screenshots/aquarium-night.png)
 ![动态天气设计样稿](docs/screenshots/weather-preview.png)
-![淡水鱼缸设计样稿](docs/screenshots/aquarium-preview.png)
 
 </details>
 
